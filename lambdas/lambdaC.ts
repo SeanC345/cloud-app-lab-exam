@@ -2,8 +2,26 @@
 import { SQSHandler } from "aws-lambda";
 import { PutCommand } from "@aws-sdk/lib-dynamodb";
 import { Order } from "../shared/types";
+import { createDDbDocClient } from "/opt/db";
+
+const ddbDocClient = createDDbDocClient();
 
 export const handler: SQSHandler = async (event) => {
   console.log("Event ", JSON.stringify(event));
 
+  for (const record of event.Records) {
+    const message: Order = JSON.parse(record.body);
+
+    await ddbDocClient.send(
+      new PutCommand({
+        TableName: process.env.TABLE_NAME,
+        Item: {
+          orderId: message.orderId,
+          customerName: message.customerName,
+          detail: message.detail,
+          timestamp: new Date().toString(),
+        },
+      }),
+    );
+  }
 };

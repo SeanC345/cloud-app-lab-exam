@@ -95,6 +95,7 @@ export class TicketingStack extends cdk.Stack {
       timeout: cdk.Duration.seconds(15),
       memorySize: 128,
       environment: {
+        TABLE_NAME: ordersTable.tableName,
         REGION: "eu-west-1",
       },
     });
@@ -111,23 +112,43 @@ export class TicketingStack extends cdk.Stack {
 
     // Subscriptions
 
-    ticketingTopic.addSubscription(new subs.LambdaSubscription(lambdaA, {
-      filterPolicy: {
-        event_type: sns.SubscriptionFilter.stringFilter({
-          allowlist: ["Concert", "Comedy", "Sport"],
-        }),
-      },
-    }));
-
-    const failedEventsSource = new events.SqsEventSource(
-      failedEventsQueue,
+    ticketingTopic.addSubscription(
+      new subs.LambdaSubscription(lambdaA, {
+        filterPolicy: {
+          event_type: sns.SubscriptionFilter.stringFilter({
+            allowlist: ["Concert", "Comedy", "Sport"],
+          }),
+        },
+      }),
     );
 
+    const failedEventsSource = new events.SqsEventSource(failedEventsQueue);
+
     lambdaB.addEventSource(failedEventsSource);
+
+    ticketingTopic.addSubscription(
+      new subs.SqsSubscription(ordersQueue, {
+        filterPolicyWithMessageBody: {
+          orderId: sns.FilterOrPolicy.filter(
+            sns.SubscriptionFilter.existsFilter(),
+          ),
+        },
+        rawMessageDelivery: true,
+      }),
+    );
+
+    const ordersEventSource = new events.SqsEventSource(ordersQueue, {
+      batchSize: 5,
+      maxBatchingWindow: cdk.Duration.seconds(10),
+      maxConcurrency: 2,
+    });
+
+    lambdaC.addEventSource(ordersEventSource);
 
     // Permissions
 
     eventsTable.grantReadWriteData(lambdaA);
+    ordersTable.grantReadWriteData(lambdaC);
 
     // Output
 
