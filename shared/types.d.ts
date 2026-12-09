@@ -22,4 +22,3 @@ export type Order = {
     quantity: number;
   };
 };
-
